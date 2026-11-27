@@ -22,14 +22,20 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install protobuf compiler
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - name: Install protobuf compiler
+        if: runner.os == 'macOS'
+        run: brew install protobuf
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
       - uses: actions/setup-node@v4
         with:
           node-version-file: studio/.node-version
           cache: pnpm
           cache-dependency-path: studio/pnpm-lock.yaml
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.28.2
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -64,16 +70,16 @@ jobs:
       - name: Install build tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends curl build-essential pkg-config ca-certificates git
+          apt-get install -y --no-install-recommends curl build-essential pkg-config ca-certificates git protobuf-compiler
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: studio/pnpm-lock.yaml
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.28.2
       - name: Install Rust
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
@@ -110,14 +116,14 @@ jobs:
     container: archlinux:base-devel
     steps:
       - name: Install build tools
-        run: pacman -Sy --noconfirm --needed rust cuda git clang nodejs npm
+        run: pacman -Sy --noconfirm --needed rust cuda git clang protobuf
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - uses: pnpm/action-setup@v4
         with:
           version: 10.28.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Build embedded UI
         working-directory: studio
         run: |
