@@ -2,6 +2,8 @@
 
 [Project site](https://slackmoji-rs-website.pages.dev/) · [Examples](https://slackmoji-rs-website.pages.dev/examples) · [Documentation](https://slackmoji-rs-website.pages.dev/docs)
 
+Cloudflare Pages builds `website/` from the `main` branch on each push.
+
 Generate 16 × 16 pixel emoji from a text prompt with Tessera-small. This project packages a Rust CLI, local ntex API, and SolidJS interface in one native executable. Candle evaluates the pinned ONNX graphs in process; CPU builds need no separate inference runtime. CUDA builds require the NVIDIA driver and `libcudart` at runtime.
 
 **Model and source license:** CC BY-NC 4.0. This model and derivative generator are for non-commercial use. Attribute Jagrat Patel / TheJagStudio and the cfahlgren1 Slack Moji port. See [NOTICE](NOTICE) and [LICENSE](LICENSE).
