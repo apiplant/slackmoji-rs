@@ -64,9 +64,16 @@ jobs:
       - name: Install build tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends curl build-essential pkg-config ca-certificates git nodejs npm
-          npm install --global pnpm@10.28.2
+          apt-get install -y --no-install-recommends curl build-essential pkg-config ca-certificates git
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: studio/pnpm-lock.yaml
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
       - name: Install Rust
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
@@ -97,8 +104,57 @@ jobs:
             slackmoji-rs-cuda-*.sha256
           if-no-files-found: error
 
+  cuda-archive-arch:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    container: archlinux:base-devel
+    steps:
+      - name: Install build tools
+        run: pacman -Sy --noconfirm --needed rust cuda git clang nodejs npm
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
+      - name: Build embedded UI
+        working-directory: studio
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: x86_64-unknown-linux-gnu-cuda-arch
+      - name: Build Arch CUDA binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH=/opt/cuda/bin:$PATH CUDA_PATH=/opt/cuda CUDA_HOME=/opt/cuda
+          cudarc_version=$(nvcc --version \
+            | sed -n 's/.*release \([0-9]*\)\.\([0-9]*\).*/\1 \2/p' \
+            | awk '{v=$1*1000+$2*10; print (v>13040)?13040:v}')
+          export CUDARC_CUDA_VERSION="$cudarc_version"
+          cargo build --locked --release --features cuda
+      - name: Archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="slackmoji-rs-cuda-arch-$GITHUB_REF_NAME-x86_64-unknown-linux-gnu.tar.gz"
+          mkdir -p package
+          install -Dm755 target/release/slackmoji-rs package/slackmoji-rs
+          cp README.md LICENSE NOTICE package/
+          tar -C package -czf "$archive" .
+          sha256sum "$archive" > "$archive.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slackmoji-rs-cuda-arch-x86_64-unknown-linux-gnu
+          path: slackmoji-rs-cuda-arch-*.tar.gz*
+          if-no-files-found: error
+
   publish:
-    needs: [cpu-archive, cuda-archive]
+    needs: [cpu-archive, cuda-archive, cuda-archive-arch]
+    if: ${{ !cancelled() && needs.cpu-archive.result == 'success' && needs.cuda-archive.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

@@ -8,6 +8,7 @@ readme = "README.md"
 repository = "https://github.com/apiplant/slackmoji-rs"
 homepage = "https://slackmoji-rs.apiplant.com"
 build = "build.rs"
+exclude = ["target/**", "models/**", "studio/**", "website/**", "node_modules/**"]
 
 [[bin]]
 name = "slackmoji-rs"
