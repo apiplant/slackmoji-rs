@@ -10,4 +10,4 @@ pnpm build
 pnpm run pages:dev
 ~~~
 
-Cloudflare Pages builds this directory on every push to `main`. It runs `pnpm install --frozen-lockfile && pnpm build` from `website/` and publishes `dist/` to [slackmoji-rs-website.pages.dev](https://slackmoji-rs-website.pages.dev/). Pull requests get preview deployments.
+Cloudflare Pages builds this directory on every push to `main`. It runs `pnpm install --frozen-lockfile && pnpm build` from `website/` and publishes `dist/` to [slackmoji-rs.apiplant.com](https://slackmoji-rs.apiplant.com/). Pull requests get preview deployments.

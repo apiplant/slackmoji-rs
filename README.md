@@ -1,6 +1,6 @@
 # slackmoji-rs
 
-[Project site](https://slackmoji-rs-website.pages.dev/) · [Examples](https://slackmoji-rs-website.pages.dev/examples) · [Documentation](https://slackmoji-rs-website.pages.dev/docs)
+[Project site](https://slackmoji-rs.apiplant.com/) · [Examples](https://slackmoji-rs.apiplant.com/examples) · [Documentation](https://slackmoji-rs.apiplant.com/docs)
 
 Cloudflare Pages builds `website/` from the `main` branch on each push.
 

@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://slackmoji-rs-website.pages.dev/sitemap.xml
+Sitemap: https://slackmoji-rs.apiplant.com/sitemap.xml
