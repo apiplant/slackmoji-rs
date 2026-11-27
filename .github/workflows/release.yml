@@ -66,6 +66,7 @@ jobs:
     container: nvidia/cuda:12.4.1-devel-ubuntu22.04
     env:
       CUDARC_CUDA_VERSION: "12040"
+      CUDA_COMPUTE_CAP: "75"
     steps:
       - name: Install build tools
         run: |
@@ -134,6 +135,8 @@ jobs:
           key: x86_64-unknown-linux-gnu-cuda-arch
       - name: Build Arch CUDA binary
         shell: bash
+        env:
+          CUDA_COMPUTE_CAP: "80"
         run: |
           set -euo pipefail
           export PATH=/opt/cuda/bin:$PATH CUDA_PATH=/opt/cuda CUDA_HOME=/opt/cuda
