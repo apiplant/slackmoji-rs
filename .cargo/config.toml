@@ -1,0 +1,4 @@
+[env]
+# cudarc 0.19.10 supports bindings through CUDA 13.4. Those bindings work with
+# the installed CUDA 13.5 toolkit; callers can override this for other toolkits.
+CUDARC_CUDA_VERSION = { value = "13040", force = false }

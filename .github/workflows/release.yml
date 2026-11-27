@@ -1,0 +1,112 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+jobs:
+  cpu-archive:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-15
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: studio/.node-version
+          cache: pnpm
+          cache-dependency-path: studio/pnpm-lock.yaml
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: pnpm install --frozen-lockfile && pnpm build
+        working-directory: studio
+      - run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: Archive
+        shell: bash
+        run: |
+          mkdir -p package
+          cp target/${{ matrix.target }}/release/slackmoji-rs README.md LICENSE NOTICE package/
+          archive="slackmoji-rs-$GITHUB_REF_NAME-${{ matrix.target }}.tar.gz"
+          tar -C package -czf "$archive" .
+          sha256sum "$archive" > "$archive.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slackmoji-rs-${{ matrix.target }}
+          path: |
+            slackmoji-rs-*.tar.gz
+            slackmoji-rs-*.sha256
+          if-no-files-found: error
+
+  cuda-archive:
+    runs-on: ubuntu-22.04
+    container: nvidia/cuda:12.4.1-devel-ubuntu22.04
+    env:
+      CUDARC_CUDA_VERSION: "12040"
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends curl build-essential pkg-config ca-certificates git nodejs npm
+          npm install --global pnpm@10.28.2
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: x86_64-unknown-linux-gnu-cuda
+      - name: Build embedded UI and CUDA executable
+        run: |
+          cd studio
+          pnpm install --frozen-lockfile
+          pnpm build
+          cd ..
+          cargo build --locked --release --features cuda
+      - name: Archive
+        shell: bash
+        run: |
+          mkdir -p package
+          cp target/release/slackmoji-rs README.md LICENSE NOTICE package/
+          archive="slackmoji-rs-cuda-$GITHUB_REF_NAME-x86_64-unknown-linux-gnu.tar.gz"
+          tar -C package -czf "$archive" .
+          sha256sum "$archive" > "$archive.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slackmoji-rs-cuda-x86_64-unknown-linux-gnu
+          path: |
+            slackmoji-rs-cuda-*.tar.gz
+            slackmoji-rs-cuda-*.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: [cpu-archive, cuda-archive]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: slackmoji-rs-*
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

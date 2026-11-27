@@ -1,0 +1,17 @@
+pkgname=slackmoji-rs
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Local Rust text-to-pixel-emoji generation with Tessera-small"
+arch=('x86_64')
+url="https://slackmoji-rs.apiplant.com"
+license=('CC-BY-NC-4.0')
+depends=('glibc')
+source=("slackmoji-rs-$pkgver-x86_64.tar.gz::https://github.com/apiplant/slackmoji-rs/releases/download/v$pkgver/slackmoji-rs-v$pkgver-x86_64-unknown-linux-gnu.tar.gz")
+sha256sums=('@SHA_LINUX_X86_64@')
+
+package() {
+  install -Dm755 "$srcdir/slackmoji-rs" "$pkgdir/usr/bin/slackmoji-rs"
+  install -Dm644 "$srcdir/README.md" "$pkgdir/usr/share/doc/slackmoji-rs/README.md"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/slackmoji-rs/LICENSE"
+  install -Dm644 "$srcdir/NOTICE" "$pkgdir/usr/share/doc/slackmoji-rs/NOTICE"
+}

@@ -1,0 +1,13 @@
+Package: slackmoji-rs
+Version: @VERSION@
+Section: graphics
+Priority: optional
+Architecture: @ARCH@
+Maintainer: ApiPlant <releases@apiplant.com>
+Installed-Size: @INSTALLED_SIZE@
+Depends: libc6 (>= @GLIBC@)
+Homepage: https://slackmoji-rs.apiplant.com
+Description: Local Rust emoji generation with Tessera-small
+ Generate 16x16 pixel-art emoji from text with a native Rust binary. Model
+ files are downloaded to the user's cache on first use. Model terms are
+ Creative Commons Attribution-NonCommercial 4.0 International.

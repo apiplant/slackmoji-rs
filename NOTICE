@@ -1,0 +1,14 @@
+Third-party model and source attribution
+
+Tessera-small by Jagrat Patel / TheJagStudio is licensed under Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0).
+Model: https://huggingface.co/thejagstudio/tessera-small
+
+The int8 ONNX export, palette, tokenizer, and Slack Moji adaptation are attributed to cfahlgren1 and licensed CC BY-NC 4.0.
+Pinned model revision: cfahlgren1/tessera-small-onnx@bef21be58afea4d16be21f5fbe85eaa0cae69290
+Model repository: https://huggingface.co/cfahlgren1/tessera-small-onnx/tree/bef21be58afea4d16be21f5fbe85eaa0cae69290
+Source Space: https://huggingface.co/spaces/cfahlgren1/slack-moji
+
+CLIP ViT-B/32 is by OpenAI and licensed MIT.
+https://huggingface.co/openai/clip-vit-base-patch32
+
+The CC BY-NC 4.0 terms apply to this model port and its use. Commercial use is not permitted under those terms.

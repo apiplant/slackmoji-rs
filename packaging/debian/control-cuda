@@ -1,0 +1,15 @@
+Package: slackmoji-rs-cuda
+Version: @VERSION@
+Section: graphics
+Priority: optional
+Architecture: amd64
+Maintainer: ApiPlant <releases@apiplant.com>
+Installed-Size: @INSTALLED_SIZE@
+Depends: libc6 (>= 2.35), nvidia-driver
+Conflicts: slackmoji-rs
+Replaces: slackmoji-rs
+Provides: slackmoji-rs
+Homepage: https://slackmoji-rs.apiplant.com
+Description: Local Rust emoji generation with Tessera-small and CUDA
+ Generate 16x16 pixel-art emoji from text with a native Rust binary using
+ the optional Candle CUDA backend.
