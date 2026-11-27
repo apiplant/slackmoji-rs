@@ -63,10 +63,10 @@ An NVIDIA build enables Candle CUDA and the project's custom inference kernels:
 
 ```sh
 cargo build --release --locked --features cuda
-./target/release/slackmoji-rs --device cuda generate "a fire taco" taco.png
+./target/release/slackmoji-rs generate "a fire taco" taco.png
 ```
 
-CUDA builds need `nvcc`, the CUDA toolkit, `libcudart` at runtime, and a compatible NVIDIA driver. `--device auto` selects CUDA in a CUDA build when Candle can initialize it; use `--device cpu` to force CPU execution. Custom CUDA kernels fuse depthwise Conv2D, RMSNorm, SiLU, and sampling. The project Cargo config selects `CUDARC_CUDA_VERSION=13040` for CUDA 13.5 because pinned `cudarc` 0.19.10 supports bindings through 13.4. An exported `CUDARC_CUDA_VERSION` overrides that default; for CUDA 12.4 use `CUDARC_CUDA_VERSION=12040` before building. The release workflow sets this for its CUDA 12.4 container.
+CUDA builds need `nvcc`, the CUDA toolkit, `libcudart` at runtime, and a compatible NVIDIA driver. A CUDA build selects an available GPU automatically; use `--device cpu` to force CPU or `--device cuda` to require CUDA. Custom CUDA kernels fuse depthwise Conv2D, RMSNorm, SiLU, and sampling. The project Cargo config selects `CUDARC_CUDA_VERSION=13040` for CUDA 13.5 because pinned `cudarc` 0.19.10 supports bindings through 13.4. An exported `CUDARC_CUDA_VERSION` overrides that default; for CUDA 12.4 use `CUDARC_CUDA_VERSION=12040` before building. The release workflow sets this for its CUDA 12.4 container.
 
 Vite builds the local SolidJS tool into `ui/`; Cargo embeds those generated assets in the executable. Node and pnpm are only needed to build from source:
 
