@@ -8,6 +8,51 @@ Generate 16 × 16 pixel emoji from a text prompt with Tessera-small. This projec
 
 **Model and source license:** CC BY-NC 4.0. This model and derivative generator are for non-commercial use. Attribute Jagrat Patel / TheJagStudio and the cfahlgren1 Slack Moji port. See [NOTICE](NOTICE) and [LICENSE](LICENSE).
 
+## Install
+
+Install the CPU build with Homebrew, apt, or pacman. The model files download
+to your user cache on the first run.
+
+### Homebrew
+
+macOS Apple Silicon and Linux:
+
+```sh
+brew tap apiplant/tap
+brew install apiplant/tap/slackmoji-rs
+```
+
+### Debian and Ubuntu
+
+Add the signed ApiPlant apt repository once, then install:
+
+```sh
+curl -fsSL https://apt.apiplant.com/apiplant-archive-keyring.gpg | sudo tee /usr/share/keyrings/apiplant.gpg >/dev/null
+echo 'deb [signed-by=/usr/share/keyrings/apiplant.gpg] https://apt.apiplant.com stable main' | sudo tee /etc/apt/sources.list.d/apiplant.list >/dev/null
+sudo apt update
+sudo apt install slackmoji-rs
+```
+
+On Linux x86_64 with a compatible NVIDIA driver and CUDA 12.4 runtime, install
+`slackmoji-rs-cuda` instead.
+
+### Arch Linux
+
+Add the signed ApiPlant pacman repository once, then install:
+
+```sh
+curl -fsSL https://apiplant.github.io/pacman/apiplant.gpg -o /tmp/apiplant.gpg
+keyid=$(gpg --show-keys --with-colons /tmp/apiplant.gpg | awk -F: '/^pub:/ {print $5; exit}')
+sudo pacman-key --add /tmp/apiplant.gpg
+sudo pacman-key --finger "$keyid" && sudo pacman-key --lsign-key "$keyid"
+printf '\n[apiplant]\nSigLevel = Required DatabaseOptional\nServer = https://apiplant.github.io/pacman/$arch\n' | sudo tee -a /etc/pacman.conf >/dev/null
+sudo pacman -Sy slackmoji-rs
+```
+
+The Arch CUDA package is `slackmoji-rs-cuda`; it needs the NVIDIA driver and
+CUDA runtime. See the [GitHub releases page](https://github.com/apiplant/slackmoji-rs/releases)
+for direct CPU and CUDA archives.
+
 ## Quick start
 
 Build and generate a contact sheet:

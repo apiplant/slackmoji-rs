@@ -161,17 +161,350 @@ jobs:
           path: slackmoji-rs-cuda-arch-*.tar.gz*
           if-no-files-found: error
 
-  publish:
+  packages:
     needs: [cpu-archive, cuda-archive, cuda-archive-arch]
+    # The Arch CUDA build may fail without blocking the release (see its job).
     if: ${{ !cancelled() && needs.cpu-archive.result == 'success' && needs.cuda-archive.result == 'success' }}
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: slackmoji-rs-*
+          merge-multiple: true
+      - name: Build Debian packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(printf '%s' "$GITHUB_REF_NAME" | sed 's/^v//')
+          mkdir -p debs
+          build_deb() {
+            local target="$1" arch="$2" glibc="$3"
+            local src="stage/$arch/src"
+            local root="stage/$arch/root"
+            mkdir -p "$src"
+            tar -xzf "dist/slackmoji-rs-$GITHUB_REF_NAME-$target.tar.gz" -C "$src"
+            install -Dm755 "$src/slackmoji-rs" "$root/usr/bin/slackmoji-rs"
+            install -Dm644 "$src/README.md" "$root/usr/share/doc/slackmoji-rs/README.md"
+            install -Dm644 "$src/LICENSE" "$root/usr/share/doc/slackmoji-rs/LICENSE"
+            install -Dm644 "$src/NOTICE" "$root/usr/share/doc/slackmoji-rs/NOTICE"
+            local size
+            size=$(du -ks "$root/usr" | cut -f1)
+            install -d "$root/DEBIAN"
+            sed -e "s/@VERSION@/$version/" \
+                -e "s/@ARCH@/$arch/" \
+                -e "s/@GLIBC@/$glibc/" \
+                -e "s/@INSTALLED_SIZE@/$size/" \
+                packaging/debian/control > "$root/DEBIAN/control"
+            if grep -qE '@[A-Z_]+@' "$root/DEBIAN/control"; then
+              echo "::error::Unfilled Debian control placeholder" >&2
+              exit 1
+            fi
+            dpkg-deb --root-owner-group --build "$root" "debs/slackmoji-rs_$version-1_$arch.deb"
+          }
+          build_deb x86_64-unknown-linux-gnu amd64 2.35
+          build_deb aarch64-unknown-linux-gnu arm64 2.39
+          cuda_src="stage/cuda/src"
+          cuda_root="stage/cuda/root"
+          mkdir -p "$cuda_src"
+          tar -xzf "dist/slackmoji-rs-cuda-$GITHUB_REF_NAME-x86_64-unknown-linux-gnu.tar.gz" -C "$cuda_src"
+          install -Dm755 "$cuda_src/slackmoji-rs" "$cuda_root/usr/bin/slackmoji-rs"
+          install -Dm644 "$cuda_src/README.md" "$cuda_root/usr/share/doc/slackmoji-rs-cuda/README.md"
+          install -Dm644 "$cuda_src/LICENSE" "$cuda_root/usr/share/doc/slackmoji-rs-cuda/LICENSE"
+          install -Dm644 "$cuda_src/NOTICE" "$cuda_root/usr/share/doc/slackmoji-rs-cuda/NOTICE"
+          cuda_size=$(du -ks "$cuda_root/usr" | cut -f1)
+          install -d "$cuda_root/DEBIAN"
+          sed -e "s/@VERSION@/$version/" \
+              -e "s/@INSTALLED_SIZE@/$cuda_size/" \
+              packaging/debian/control-cuda > "$cuda_root/DEBIAN/control"
+          if grep -qE '@[A-Z_]+@' "$cuda_root/DEBIAN/control"; then
+            echo "::error::Unfilled CUDA Debian control placeholder" >&2
+            exit 1
+          fi
+          dpkg-deb --root-owner-group --build "$cuda_root" "debs/slackmoji-rs-cuda_$version-1_amd64.deb"
+          (cd debs && for file in *.deb; do sha256sum "$file" > "$file.sha256"; done)
+      - name: Build Arch package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(printf '%s' "$GITHUB_REF_NAME" | sed 's/^v//')
+          archive="slackmoji-rs-$GITHUB_REF_NAME-x86_64-unknown-linux-gnu.tar.gz"
+          archive_sha=$(sha256sum "dist/$archive" | cut -d' ' -f1)
+          mkdir -p pkg
+          sed -e "s/@VERSION@/$version/g" \
+              -e "s/@SHA_LINUX_X86_64@/$archive_sha/g" \
+              packaging/pacman/PKGBUILD > pkg/PKGBUILD
+          cp "dist/$archive" "pkg/slackmoji-rs-$version-x86_64.tar.gz"
+          docker run --rm -v "$PWD/pkg:/pkg" -e "OWNER=$(id -u):$(id -g)" archlinux:base-devel bash -c '
+            set -eu
+            pacman -Sy --noconfirm --needed ca-certificates
+            useradd -m builder
+            chown -R builder /pkg
+            su builder -c "cd /pkg && makepkg --cleanbuild --force --nodeps -p PKGBUILD"
+            chown -R "$OWNER" /pkg
+          '
+          versioned_package="pkg/slackmoji-rs-$version-1-x86_64.pkg.tar.zst"
+          test -f "$versioned_package"
+          (cd pkg && sha256sum "slackmoji-rs-$version-1-x86_64.pkg.tar.zst" > "slackmoji-rs-$version-1-x86_64.pkg.tar.zst.sha256")
+          cuda_archive="slackmoji-rs-cuda-arch-$GITHUB_REF_NAME-x86_64-unknown-linux-gnu.tar.gz"
+          cuda_prefix="slackmoji-rs-cuda-arch"
+          if [ ! -f "dist/$cuda_archive" ]; then
+            echo "::warning::no Arch-built CUDA archive; the Arch CUDA package falls back to the CUDA 12 build"
+            cuda_prefix="slackmoji-rs-cuda"
+            cuda_archive="$cuda_prefix-$GITHUB_REF_NAME-x86_64-unknown-linux-gnu.tar.gz"
+          fi
+          cuda_sha=$(sha256sum "dist/$cuda_archive" | cut -d' ' -f1)
+          mkdir -p pkg-cuda
+          sed -e "s/@VERSION@/$version/g" \
+              -e "s/@ARCHIVE_PREFIX@/$cuda_prefix/g" \
+              -e "s/@SHA_LINUX_X86_64_CUDA@/$cuda_sha/g" \
+              packaging/pacman/PKGBUILD-cuda > pkg-cuda/PKGBUILD
+          if grep -qE '@[A-Z_]+@' pkg-cuda/PKGBUILD; then
+            echo "::error::Unfilled CUDA PKGBUILD placeholder" >&2
+            exit 1
+          fi
+          cp "dist/$cuda_archive" "pkg-cuda/slackmoji-rs-cuda-$version-x86_64.tar.gz"
+          docker run --rm -v "$PWD/pkg-cuda:/pkg" -e "OWNER=$(id -u):$(id -g)" archlinux:base-devel bash -c '
+            set -eu
+            useradd -m builder
+            chown -R builder /pkg
+            su builder -c "cd /pkg && makepkg --cleanbuild --force --nodeps -p PKGBUILD"
+            chown -R "$OWNER" /pkg
+          '
+          test -f "pkg-cuda/slackmoji-rs-cuda-$version-1-x86_64.pkg.tar.zst"
+          (cd pkg-cuda && sha256sum "slackmoji-rs-cuda-$version-1-x86_64.pkg.tar.zst" > "slackmoji-rs-cuda-$version-1-x86_64.pkg.tar.zst.sha256")
+          cp pkg-cuda/*.pkg.tar.zst pkg-cuda/*.pkg.tar.zst.sha256 pkg/
+      - name: Check packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(printf '%s' "$GITHUB_REF_NAME" | sed 's/^v//')
+          dpkg-deb --info "debs/slackmoji-rs_$version-1_amd64.deb"
+          # The listing goes to a file rather than straight into `grep -q`:
+          # grep exits at the first match, the tar subprocess keeps writing and
+          # dies with "stdout: write error", and pipefail then fails the step.
+          check_deb_contents() {
+            local deb="$1" listing
+            listing=$(mktemp)
+            dpkg-deb --contents "$deb" > "$listing"
+            grep -q './usr/bin/slackmoji-rs' "$listing"
+            rm -f "$listing"
+          }
+          check_deb_contents "debs/slackmoji-rs_$version-1_amd64.deb"
+          test "$(dpkg-deb --field "debs/slackmoji-rs_$version-1_arm64.deb" Architecture)" = arm64
+          test "$(dpkg-deb --field "debs/slackmoji-rs-cuda_$version-1_amd64.deb" Conflicts)" = slackmoji-rs
+          check_deb_contents "debs/slackmoji-rs-cuda_$version-1_amd64.deb"
+          docker run --rm -v "$PWD/pkg:/pkg" archlinux:base-devel bash -c "bsdtar -tf /pkg/slackmoji-rs-$version-1-x86_64.pkg.tar.zst | grep -qx 'usr/bin/slackmoji-rs'"
+          docker run --rm -v "$PWD/pkg:/pkg" archlinux:base-devel bash -c "bsdtar -tf /pkg/slackmoji-rs-cuda-$version-1-x86_64.pkg.tar.zst | grep -qx 'usr/bin/slackmoji-rs'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debian-packages
+          path: |
+            debs/*.deb
+            debs/*.sha256
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacman-package
+          path: |
+            pkg/*.pkg.tar.zst
+            pkg/*.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: [cpu-archive, cuda-archive, cuda-archive-arch, packages]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           pattern: slackmoji-rs-*
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          name: debian-packages
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          name: pacman-package
+          merge-multiple: true
+      - name: Verify checksums
+        run: cd dist && sha256sum -c *.sha256
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
           generate_release_notes: true
+
+  homebrew:
+    needs: [cpu-archive, cuda-archive, cuda-archive-arch, publish]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    env:
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: slackmoji-rs-*
+          merge-multiple: true
+      - name: Render formula
+        if: env.TAP_TOKEN != ''
+        run: |
+          version=$(printf '%s' "$GITHUB_REF_NAME" | sed 's/^v//')
+          sha() { sha256sum "dist/slackmoji-rs-$GITHUB_REF_NAME-$1.tar.gz" | cut -d' ' -f1; }
+          sed -e "s/@VERSION@/$version/g" \
+              -e "s/@SHA_MACOS_ARM64@/$(sha aarch64-apple-darwin)/" \
+              -e "s/@SHA_LINUX_X86_64@/$(sha x86_64-unknown-linux-gnu)/" \
+              -e "s/@SHA_LINUX_ARM64@/$(sha aarch64-unknown-linux-gnu)/" \
+              packaging/homebrew/slackmoji-rs.rb > /tmp/slackmoji-rs.rb
+          if grep -qE '@[A-Z_]+@' /tmp/slackmoji-rs.rb; then
+            echo "::error::Unfilled Homebrew formula placeholder" >&2
+            exit 1
+          fi
+      - name: Publish formula
+        if: env.TAP_TOKEN != ''
+        run: |
+          version=$(printf '%s' "$GITHUB_REF_NAME" | sed 's/^v//')
+          git clone --depth 1 "https://x-access-token:$TAP_TOKEN@github.com/apiplant/homebrew-tap.git" tap
+          mkdir -p tap/Formula
+          cp /tmp/slackmoji-rs.rb tap/Formula/slackmoji-rs.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/slackmoji-rs.rb
+          git diff --cached --quiet && exit 0
+          git commit -m "slackmoji-rs $version"
+          git push
+
+  apt:
+    needs: [packages, publish]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    env:
+      APT_REPO_TOKEN: ${{ secrets.APT_REPO_TOKEN }}
+    steps:
+      - name: Install repository tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends dpkg-dev apt-utils gnupg git ca-certificates
+      - uses: actions/checkout@v4
+        with:
+          path: source
+      - uses: actions/download-artifact@v4
+        with:
+          path: debs
+          name: debian-packages
+      - name: Import signing key
+        if: env.APT_REPO_TOKEN != ''
+        env:
+          GPG_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          test -n "$GPG_KEY" || { echo "::error::APT signing key is missing" >&2; exit 1; }
+          printf '%s\n' "$GPG_KEY" | gpg --batch --import
+          gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}' > /tmp/keyid
+          test -s /tmp/keyid
+      - name: Add packages to repository
+        if: env.APT_REPO_TOKEN != ''
+        run: |
+          git clone --depth 1 "https://x-access-token:$APT_REPO_TOKEN@github.com/apiplant/apt.git" repo
+          mkdir -p repo/pool/main/s/slackmoji-rs
+          cp debs/*.deb repo/pool/main/s/slackmoji-rs/
+      - name: Generate package indices
+        if: env.APT_REPO_TOKEN != ''
+        working-directory: repo
+        run: |
+          for arch in amd64 arm64; do
+            dir="dists/stable/main/binary-$arch"
+            mkdir -p "$dir"
+            dpkg-scanpackages --arch "$arch" pool /dev/null > "$dir/Packages"
+            gzip -9kf "$dir/Packages"
+          done
+          apt-ftparchive -c ../source/packaging/apt/apt-ftparchive.conf release dists/stable > /tmp/Release
+          mv /tmp/Release dists/stable/Release
+      - name: Sign and publish repository
+        if: env.APT_REPO_TOKEN != ''
+        working-directory: repo
+        env:
+          GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: |
+          keyid=$(cat /tmp/keyid)
+          set --
+          if [ -n "$GPG_PASSPHRASE" ]; then set -- --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE"; fi
+          gpg --batch --yes "$@" --local-user "$keyid" --clearsign -o dists/stable/InRelease dists/stable/Release
+          gpg --batch --yes "$@" --local-user "$keyid" --detach-sign --armor -o dists/stable/Release.gpg dists/stable/Release
+          gpg --export "$keyid" > apiplant.gpg
+          cp apiplant.gpg apiplant-archive-keyring.gpg
+          touch .nojekyll
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -m "slackmoji-rs $GITHUB_REF_NAME"
+          git push
+
+  pacman:
+    needs: [packages, publish]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      PACMAN_REPO_TOKEN: ${{ secrets.PACMAN_REPO_TOKEN }}
+    steps:
+      - name: Install repository tools
+        run: pacman -Sy --noconfirm --needed git gnupg ca-certificates
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          name: pacman-package
+      - name: Import signing key
+        if: env.PACMAN_REPO_TOKEN != ''
+        env:
+          GPG_KEY: ${{ secrets.PACMAN_GPG_PRIVATE_KEY }}
+        run: |
+          test -n "$GPG_KEY" || { echo "::error::Pacman signing key is missing" >&2; exit 1; }
+          printf '%s\n' "$GPG_KEY" | gpg --batch --import
+          gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}' > /tmp/keyid
+          test -s /tmp/keyid
+      - name: Add package to repository
+        if: env.PACMAN_REPO_TOKEN != ''
+        run: |
+          git clone --depth 1 "https://x-access-token:$PACMAN_REPO_TOKEN@github.com/apiplant/pacman.git" repo
+          mkdir -p repo/x86_64
+          cp dist/*.pkg.tar.zst repo/x86_64/
+      - name: Sign, index and publish repository
+        if: env.PACMAN_REPO_TOKEN != ''
+        working-directory: repo
+        env:
+          GPG_PASSPHRASE: ${{ secrets.PACMAN_GPG_PASSPHRASE }}
+        run: |
+          keyid=$(cat /tmp/keyid)
+          sign() {
+            rm -f "$1.sig"
+            if [ -n "$GPG_PASSPHRASE" ]; then
+              gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" --local-user "$keyid" --detach-sign "$1"
+            else
+              gpg --batch --yes --local-user "$keyid" --detach-sign "$1"
+            fi
+          }
+          packages=$(printf '%s\n' "$PWD/x86_64"/*.pkg.tar.zst)
+          for pkg in $packages; do sign "$pkg"; done
+          repo-add --include-sigs x86_64/apiplant.db.tar.zst $packages
+          for name in apiplant.db apiplant.files; do cp --remove-destination "x86_64/$name.tar.zst" "x86_64/$name"; done
+          sign x86_64/apiplant.db
+          sign x86_64/apiplant.files
+          gpg --armor --export "$keyid" > apiplant.gpg
+          touch .nojekyll
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -m "slackmoji-rs $GITHUB_REF_NAME"
+          git push

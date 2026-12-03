@@ -1,7 +1,28 @@
-# Packaging
+# Release packages
 
-The release archive contains one executable plus its README, license, and attribution notice. No model files are bundled; the binary fetches the pinned public Tessera ONNX files into the user's cache on first use.
+Each tagged release publishes CPU archives for Linux x86_64, Linux arm64, and
+macOS Apple Silicon, plus a Linux x86_64 CUDA archive. The release workflow
+builds Debian packages for amd64 and arm64, a CUDA Debian package, and Arch CPU
+and CUDA packages. The Arch CUDA build is best effort; when it fails, the Arch
+CUDA package uses the portable CUDA archive. Homebrew, apt, and pacman packages
+are published to the shared ApiPlant repositories when their release
+credentials are configured.
 
-Portable CPU release targets are Linux x86_64, Linux ARM64, and Apple Silicon. Linux x86_64 also gets a CUDA archive built against CUDA 12.4 and an Arch-native CUDA archive when that build succeeds. CUDA builds use an available GPU automatically; a compatible NVIDIA driver and CUDA runtime are required. CPU archives include no model files; model source and converted Candle graphs are cached outside the install directory after first use.
+Packages include the executable, documentation, and license/attribution
+notices; model files are fetched to the user's cache on first use. CUDA
+packages need a compatible NVIDIA driver and CUDA runtime. The model and
+derived generator are licensed CC BY-NC 4.0 for non-commercial use.
 
-Templates for Debian/Ubuntu, Homebrew, and Arch Linux are included. The repository currently provides packaging metadata and release archives; it does not publish package repositories or install keys automatically.
+## Install
+
+Homebrew on macOS Apple Silicon or Linux:
+
+```sh
+brew tap apiplant/tap
+brew install apiplant/tap/slackmoji-rs
+```
+
+For Debian/Ubuntu and Arch Linux, add the signed ApiPlant apt or pacman
+repository using the setup commands in the [project README](../README.md), then
+install `slackmoji-rs`. Use `slackmoji-rs-cuda` on Linux x86_64 for CUDA. Direct
+CPU and CUDA archives are listed on the [GitHub releases page](https://github.com/apiplant/slackmoji-rs/releases).

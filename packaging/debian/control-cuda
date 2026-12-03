@@ -5,7 +5,7 @@ Priority: optional
 Architecture: amd64
 Maintainer: ApiPlant <releases@apiplant.com>
 Installed-Size: @INSTALLED_SIZE@
-Depends: libc6 (>= 2.35), nvidia-driver
+Depends: libc6 (>= 2.35), nvidia-driver, cuda-libraries-12-4
 Conflicts: slackmoji-rs
 Replaces: slackmoji-rs
 Provides: slackmoji-rs
